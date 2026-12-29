@@ -1038,7 +1038,10 @@ func signRequest(t *testing.T, request *http.Request, accessKey, secret string) 
 	request.Header.Del("Authorization")
 	request.Header.Del("X-Amz-Date")
 	credentials := aws.Credentials{AccessKeyID: accessKey, SecretAccessKey: secret}
-	err := v4.NewSigner().SignHTTP(context.Background(), credentials, request, payloadHash, "s3", "us-east-1", time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC))
+	signer := v4.NewSigner(func(opts *v4.SignerOptions) {
+		opts.DisableURIPathEscaping = true
+	})
+	err := signer.SignHTTP(context.Background(), credentials, request, payloadHash, "s3", "us-east-1", time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC))
 	if err != nil {
 		t.Fatalf("SignHTTP returned error: %v", err)
 	}
