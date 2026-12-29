@@ -39,6 +39,31 @@ func TestClientUploadDocumentSendsCaptionAndParsesFile(t *testing.T) {
 	}
 }
 
+func TestClientUploadDocumentAcceptsAudioReceipt(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1024); err != nil {
+			t.Errorf("ParseMultipartForm: %v", err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		defer r.MultipartForm.RemoveAll()
+		if got := r.FormValue("disable_content_type_detection"); got != "true" {
+			t.Errorf("disable_content_type_detection = %q, want true", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"ok":true,"result":{"message_id":27,"audio":{"file_id":"audio-1","file_unique_id":"u1","file_size":5}}}`))
+	}))
+	defer server.Close()
+
+	client := NewHTTPClient("token", server.URL, http.DefaultClient)
+	got, err := client.Upload(context.Background(), UploadRequest{
+		Type: TypeDocument, ChatID: "-100", Reader: strings.NewReader("hello"), Filename: "example.mp3",
+	})
+	if err != nil || got.FileID != "audio-1" || got.MessageID != 27 || got.FileSize != 5 {
+		t.Fatalf("Upload = %+v, err = %v", got, err)
+	}
+}
+
 func TestClientUploadPhotoUsesPhotoEndpointAndLargestPhoto(t *testing.T) {
 	var path string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

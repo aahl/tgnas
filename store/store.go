@@ -433,8 +433,8 @@ func (s *ObjectStore) uploadMultipartPartChunks(ctx context.Context, input Uploa
 			Type:     telegram.TypeDocument,
 			ChatID:   binding.ChatID,
 			Reader:   bytes.NewReader(partData),
-			Filename: path.Base(input.Key),
-			MIMEType: contentType,
+			Filename: fmt.Sprintf("%s.part%04d-%02d.bin", path.Base(input.Key), input.PartNumber, partIndex),
+			MIMEType: "application/octet-stream",
 			Caption:  s.renderCaption(PutObjectInput{Bucket: input.Bucket, Key: input.Key, ContentType: contentType, Size: input.Size}, partIndex, totalParts),
 		})
 		if err != nil {
@@ -444,6 +444,11 @@ func (s *ObjectStore) uploadMultipartPartChunks(ctx context.Context, input Uploa
 			return nil, "", nil, 0, err
 		}
 		uploads = append(uploads, uploadRecord{FileID: uploaded.FileID, MessageID: uploaded.MessageID})
+		if uploaded.FileSize > 0 && uploaded.FileSize != int64(len(partData)) {
+			err := fmt.Errorf("telegram multipart chunk %d size = %d, want %d", partIndex, uploaded.FileSize, len(partData))
+			s.logOrphanUpload(input.Bucket, input.Key, uploads, err)
+			return nil, "", nil, 0, err
+		}
 		chunks = append(chunks, multipartChunk{
 			size:                 int64(len(partData)),
 			telegramType:         uploaded.Type,
