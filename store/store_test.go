@@ -1318,12 +1318,12 @@ func TestStoreCompleteMultipartUploadCommitsChunksAndMultipartETag(t *testing.T)
 func TestStoreUploadPartSplitsIntoTelegramChunks(t *testing.T) {
 	ctx := context.Background()
 	objectStore, fake := newReadyTestObjectStoreWithUploadConfig(t, map[string]string{"photos": "-100"}, UploadConfig{Strategy: "document", EnableChunking: true, MaxFileSize: 50, ChunkSize: 3, TypeLimits: map[string]int64{"document": 3}, PutBufferSize: 2})
-	created, err := objectStore.CreateMultipartUpload(ctx, CreateMultipartUploadInput{Bucket: "photos", Key: "big.bin", ContentType: "application/octet-stream"})
+	created, err := objectStore.CreateMultipartUpload(ctx, CreateMultipartUploadInput{Bucket: "photos", Key: "example.mp3", ContentType: "audio/mpeg"})
 	if err != nil {
 		t.Fatalf("CreateMultipartUpload returned error: %v", err)
 	}
 
-	result, err := objectStore.UploadPart(ctx, UploadPartInput{Bucket: "photos", Key: "big.bin", UploadID: created.UploadID, PartNumber: 1, Size: 8, Body: strings.NewReader("abcdefgh")})
+	result, err := objectStore.UploadPart(ctx, UploadPartInput{Bucket: "photos", Key: "example.mp3", UploadID: created.UploadID, PartNumber: 1, Size: 8, Body: strings.NewReader("abcdefgh")})
 	if err != nil {
 		t.Fatalf("UploadPart returned error: %v", err)
 	}
@@ -1333,8 +1333,32 @@ func TestStoreUploadPartSplitsIntoTelegramChunks(t *testing.T) {
 	if len(fake.Uploads) != 3 {
 		t.Fatalf("uploads = %d, want 3", len(fake.Uploads))
 	}
+	for i, want := range []string{"example.mp3.part0001-01.bin", "example.mp3.part0001-02.bin", "example.mp3.part0001-03.bin"} {
+		got := fake.Uploads[i]
+		if got.Filename != want || got.MIMEType != "application/octet-stream" {
+			t.Errorf("upload %d = %q (%s), want %q (application/octet-stream)", i+1, got.Filename, got.MIMEType, want)
+		}
+	}
 	if fake.Files["file-1"] != "abc" || fake.Files["file-2"] != "def" || fake.Files["file-3"] != "gh" {
 		t.Fatalf("files = %+v", fake.Files)
+	}
+}
+
+func TestStoreUploadPartRejectsTelegramSizeMismatch(t *testing.T) {
+	ctx := context.Background()
+	objectStore, fake := newReadyTestObjectStoreWithUploadConfig(t, map[string]string{"photos": "-100"},
+		UploadConfig{Strategy: "document", EnableChunking: true, MaxFileSize: 50, ChunkSize: 3, TypeLimits: map[string]int64{"document": 3}, PutBufferSize: 2})
+	fake.UploadFunc = func(context.Context, telegram.UploadRequest) (telegram.UploadedFile, error) {
+		return telegram.UploadedFile{Type: telegram.TypeDocument, FileID: "file-1", MessageID: 1, FileSize: 2}, nil
+	}
+	created, err := objectStore.CreateMultipartUpload(ctx, CreateMultipartUploadInput{Bucket: "photos", Key: "example.mp3", ContentType: "audio/mpeg"})
+	if err != nil {
+		t.Fatalf("CreateMultipartUpload: %v", err)
+	}
+	if _, err := objectStore.UploadPart(ctx, UploadPartInput{
+		Bucket: "photos", Key: "example.mp3", UploadID: created.UploadID, PartNumber: 1, Size: 3, Body: strings.NewReader("abc"),
+	}); err == nil || !strings.Contains(err.Error(), "size = 2, want 3") {
+		t.Fatalf("UploadPart = %v, want size mismatch", err)
 	}
 }
 

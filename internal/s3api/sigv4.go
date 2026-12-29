@@ -365,19 +365,11 @@ func buildCanonicalRequest(r *http.Request, signedHeaders []string, payloadHash 
 
 func canonicalURI(u *url.URL) string {
 	path := u.EscapedPath()
-	if path == "" {
-		return "/"
+	if path == "" || path[0] != '/' {
+		return "/" + path
 	}
-
-	segments := strings.Split(path, "/")
-	for i, segment := range segments {
-		segments[i] = sigV4Encode(segment, false)
-	}
-	result := strings.Join(segments, "/")
-	if result == "" || result[0] != '/' {
-		return "/" + result
-	}
-	return result
+	// S3 clients sign the escaped request path without escaping it again.
+	return path
 }
 
 func canonicalQueryString(u *url.URL, excludeSignature bool) string {

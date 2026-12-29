@@ -85,6 +85,31 @@ func TestAWSSDKObjectLifecycleAgainstConfiguredBucket(t *testing.T) {
 	}
 }
 
+func TestAWSSDKObjectKeysWithEscapedCharacters(t *testing.T) {
+	client, _ := newAWSSDKTestClient(t)
+	ctx := context.Background()
+	keys := []string{"files/a b.txt", "files/a%20b.txt", "测试//song +#.mp3"}
+	for _, key := range keys {
+		_, err := client.PutObject(ctx, &s3.PutObjectInput{
+			Bucket: aws.String("photos"), Key: aws.String(key), Body: strings.NewReader(key),
+		})
+		if err != nil {
+			t.Fatalf("PutObject(%q): %v", key, err)
+		}
+	}
+	for _, key := range keys {
+		out, err := client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String("photos"), Key: aws.String(key)})
+		if err != nil {
+			t.Fatalf("GetObject(%q): %v", key, err)
+		}
+		body, err := io.ReadAll(out.Body)
+		_ = out.Body.Close()
+		if err != nil || string(body) != key {
+			t.Fatalf("GetObject(%q) = %q, err = %v", key, body, err)
+		}
+	}
+}
+
 func TestAWSSDKListObjectsV2Pagination(t *testing.T) {
 	client, _ := newAWSSDKTestClient(t)
 	ctx := context.Background()

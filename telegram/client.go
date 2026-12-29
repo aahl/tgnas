@@ -201,6 +201,12 @@ func (c *HTTPClient) uploadBody(request UploadRequest, fieldName string) (io.Rea
 			}
 		}
 
+		if fieldName == "document" {
+			if err := writer.WriteField("disable_content_type_detection", "true"); err != nil {
+				_ = pipeWriter.CloseWithError(err)
+				return
+			}
+		}
 		part, err := createFilePart(writer, fieldName, request.Filename, request.MIMEType)
 		if err != nil {
 			_ = pipeWriter.CloseWithError(err)
@@ -569,7 +575,10 @@ func uploadedFileFromResult(fileType string, result uploadResult) (UploadedFile,
 		if result.Sticker.FileID != "" {
 			return mediaToUploadedFile("sticker", result.Sticker)
 		}
-		return UploadedFile{}, errors.New("telegram upload response missing document or sticker")
+		if result.Audio.FileID != "" {
+			return mediaToUploadedFile("audio", result.Audio)
+		}
+		return UploadedFile{}, errors.New("telegram upload response missing document, sticker, or audio")
 	default:
 		return UploadedFile{}, fmt.Errorf("unsupported telegram upload type %q", fileType)
 	}
